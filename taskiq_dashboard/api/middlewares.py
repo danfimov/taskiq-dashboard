@@ -1,12 +1,16 @@
 import hmac
+from logging import getLogger
 from typing import Final
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from taskiq_dashboard.infrastructure import get_settings
+from taskiq_dashboard.infrastructure import APISettings, get_settings
 
 
+logger = getLogger(__name__)
+
+DEFAULT_TOKEN: Final[str] = APISettings.model_fields['token'].default.get_secret_value()
 PROTECTED_PREFIX: Final[str] = '/api/'
 TOKEN_HEADER: Final[bytes] = b'access-token'
 
@@ -16,6 +20,18 @@ class AccessTokenMiddleware:
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
+        self._warn_about_insecure_token()
+
+    @staticmethod
+    def _warn_about_insecure_token() -> None:
+        token = get_settings().api.token.get_secret_value()
+        if not token:
+            logger.warning('API token is empty: all requests to /api/ will be rejected')
+        elif token == DEFAULT_TOKEN:
+            logger.warning(
+                'API token is set to the default value. Anyone can send task events to the dashboard: '
+                'set TASKIQ_DASHBOARD__API__TOKEN to a secret value',
+            )
 
     @staticmethod
     def _route_path(scope: Scope) -> str:
