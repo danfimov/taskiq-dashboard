@@ -1,3 +1,4 @@
+import logging
 import pathlib
 import uuid
 from collections.abc import AsyncGenerator
@@ -11,7 +12,7 @@ from starlette._utils import get_route_path
 
 from taskiq_dashboard import dependencies
 from taskiq_dashboard.api.application import get_application
-from taskiq_dashboard.api.middlewares import AccessTokenMiddleware
+from taskiq_dashboard.api.middlewares import DEFAULT_TOKEN, AccessTokenMiddleware
 from taskiq_dashboard.domain.repositories import AbstractTaskRepository
 from taskiq_dashboard.domain.services import AbstractSchemaService
 from taskiq_dashboard.infrastructure import get_settings
@@ -179,3 +180,29 @@ def test_route_path_matches_starlette(path: str, root_path: str) -> None:
     scope = {'path': path, 'root_path': root_path}
 
     assert AccessTokenMiddleware._route_path(scope) == get_route_path(scope)
+
+
+@pytest.mark.parametrize(
+    ('token', 'expected_message'),
+    [
+        pytest.param(DEFAULT_TOKEN, 'default value', id='default'),
+        pytest.param('', 'empty', id='empty'),
+        pytest.param(TOKEN, None, id='custom'),
+    ],
+)
+def test_insecure_token_is_reported_on_startup(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    token: str,
+    expected_message: str | None,
+) -> None:
+    monkeypatch.setattr(get_settings().api, 'token', SecretStr(token))
+
+    with caplog.at_level(logging.WARNING, logger='taskiq_dashboard.api.middlewares'):
+        AccessTokenMiddleware(app=fastapi.FastAPI())
+
+    if expected_message is None:
+        assert not caplog.records
+    else:
+        assert len(caplog.records) == 1
+        assert expected_message in caplog.records[0].message
