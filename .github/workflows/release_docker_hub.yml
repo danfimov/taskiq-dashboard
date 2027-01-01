@@ -25,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Log in to the Container registry
-        uses: docker/login-action@783ae9cac559640a24c9212dfa6cd9e998252f9a
+        uses: docker/login-action@be95718e9f639f05753fc571b0211d34cd48e08b
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
